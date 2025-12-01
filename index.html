@@ -1,0 +1,835 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Banca Personal de Jugador Monopoly</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        'player-primary': '#4f46e5', // Índigo vibrante
+                        'player-secondary': '#a78bfa', // Morado claro
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap');
+        body { font-family: 'Inter', sans-serif; }
+        
+        /* Estilos para las barras de color de las propiedades (reutilizados) */
+        .color-morado-oscuro { background-color: #5d259c; }
+        .color-celeste { background-color: #87ceeb; }
+        .color-morado-claro { background-color: #e55c7b; }
+        .color-naranja { background-color: #ff9900; }
+        .color-rojo { background-color: #ff0000; }
+        .color-amarillo { background-color: #ffc300; }
+        .color-verde { background-color: #008000; }
+        .color-azul { background-color: #0000ff; }
+        .color-negro { background-color: #333333; }
+        .color-gris { background-color: #a0a0a0; }
+
+        .card-shadow { box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.06); }
+    </style>
+    <script>
+        // Clave de almacenamiento local para este jugador
+        const STORAGE_KEY = 'monopoly_player_finance_state';
+        
+        // Estado inicial del jugador
+        window.playerState = {
+            name: '',
+            balance: 0,
+            properties: [] // Propiedades actualmente poseídas por este jugador
+        };
+
+        // ===============================================
+        // DATOS MAESTROS DE PROPIEDADES (REGLAS DEL JUEGO)
+        // ===============================================
+
+        // Nota: Solo se incluyen los datos de las propiedades esenciales para la gestión (compra, hipoteca, construcción).
+        // ALQUILERES DE EJEMPLO (Simplificados, normalmente esto vendría en el reverso de la tarjeta)
+        const PROPERTIES_DATA = [
+            { id: 'mediterranea', name: 'Avenida Mediterránea', group: 'Morado Oscuro', color: 'morado-oscuro', price: 60, mortgage: 30, houseCost: 50, rent: [2, 10, 30, 90, 160, 250] },
+            { id: 'baltica', name: 'Avenida Báltica', group: 'Morado Oscuro', color: 'morado-oscuro', price: 60, mortgage: 30, houseCost: 50, rent: [4, 20, 60, 180, 320, 450] },
+            { id: 'oriental', name: 'Avenida Oriental', group: 'Celeste', color: 'celeste', price: 100, mortgage: 50, houseCost: 50, rent: [6, 30, 90, 270, 400, 550] },
+            { id: 'vermont', name: 'Avenida Vermont', group: 'Celeste', color: 'celeste', price: 100, mortgage: 50, houseCost: 50, rent: [6, 30, 90, 270, 400, 550] },
+            { id: 'connecticut', name: 'Avenida Connecticut', group: 'Celeste', color: 'celeste', price: 120, mortgage: 60, houseCost: 50, rent: [8, 40, 100, 300, 450, 600] },
+            { id: 'sancarlos', name: 'Plaza San Carlos', group: 'Morado Claro', color: 'morado-claro', price: 140, mortgage: 70, houseCost: 100, rent: [10, 50, 150, 450, 625, 750] },
+            { id: 'estados', name: 'Avenida De Los Estados', group: 'Morado Claro', color: 'morado-claro', price: 140, mortgage: 70, houseCost: 100, rent: [10, 50, 150, 450, 625, 750] },
+            { id: 'virginia', name: 'Avenida Virginia', group: 'Morado Claro', color: 'morado-claro', price: 160, mortgage: 80, houseCost: 100, rent: [12, 60, 180, 500, 700, 900] },
+            { id: 'santiago', name: 'Plaza Santiago', group: 'Naranja', color: 'naranja', price: 180, mortgage: 90, houseCost: 100, rent: [14, 70, 200, 550, 750, 950] },
+            { id: 'tennessee', name: 'Avenida Tennessee', group: 'Naranja', color: 'naranja', price: 180, mortgage: 90, houseCost: 100, rent: [14, 70, 200, 550, 750, 950] },
+            { id: 'nuevayork', name: 'Avenida Nueva York', group: 'Naranja', color: 'naranja', price: 200, mortgage: 100, houseCost: 100, rent: [16, 80, 220, 600, 800, 1000] },
+            { id: 'kentucky', name: 'Avenida Kentucky', group: 'Rojo', color: 'rojo', price: 220, mortgage: 110, houseCost: 150, rent: [18, 90, 250, 700, 875, 1050] },
+            { id: 'indiana', name: 'Avenida Indiana', group: 'Rojo', color: 'rojo', price: 220, mortgage: 110, houseCost: 150, rent: [18, 90, 250, 700, 875, 1050] },
+            { id: 'illinois', name: 'Avenida Illinois', group: 'Rojo', color: 'rojo', price: 240, mortgage: 120, houseCost: 150, rent: [20, 100, 300, 750, 925, 1100] },
+            { id: 'atlantico', name: 'Avenida Atlántico', group: 'Amarillo', color: 'amarillo', price: 260, mortgage: 130, houseCost: 150, rent: [22, 110, 330, 800, 975, 1150] },
+            { id: 'ventnor', name: 'Avenida Ventnor', group: 'Amarillo', color: 'amarillo', price: 260, mortgage: 130, houseCost: 150, rent: [22, 110, 330, 800, 975, 1150] },
+            { id: 'marvin', name: 'Jardines Marvin', group: 'Amarillo', color: 'amarillo', price: 280, mortgage: 140, houseCost: 150, rent: [24, 120, 360, 850, 1025, 1200] },
+            { id: 'pacifico', name: 'Avenida Pacífico', group: 'Verde', color: 'verde', price: 300, mortgage: 150, houseCost: 200, rent: [26, 130, 390, 900, 1100, 1275] },
+            { id: 'carolinanorte', name: 'Avenida Carolina del Norte', group: 'Verde', color: 'verde', price: 300, mortgage: 150, houseCost: 200, rent: [26, 130, 390, 900, 1100, 1275] },
+            { id: 'pensilvania', name: 'Avenida Pensilvania', group: 'Verde', color: 'verde', price: 320, mortgage: 160, houseCost: 200, rent: [28, 150, 450, 1000, 1200, 1400] },
+            { id: 'parque', name: 'Plaza Del Parque', group: 'Azul', color: 'azul', price: 350, mortgage: 175, houseCost: 200, rent: [35, 175, 500, 1100, 1300, 1500] },
+            { id: 'tablado', name: 'Paseo Tablado', group: 'Azul', color: 'azul', price: 400, mortgage: 200, houseCost: 200, rent: [50, 200, 600, 1400, 1700, 2000] },
+            // Ferrocarriles (Alquiler depende del número poseído: 25, 50, 100, 200)
+            { id: 'ffcc_reading', name: 'Ferrocarril Reading', group: 'Ferrocarril', color: 'negro', price: 200, mortgage: 100, houseCost: 0, rent: [25, 50, 100, 200] },
+            { id: 'ffcc_pensilvania', name: 'Ferrocarril Pensilvania', group: 'Ferrocarril', color: 'negro', price: 200, mortgage: 100, houseCost: 0, rent: [25, 50, 100, 200] },
+            { id: 'ffcc_bo', name: 'Ferrocarril B&O', group: 'Ferrocarril', color: 'negro', price: 200, mortgage: 100, houseCost: 0, rent: [25, 50, 100, 200] },
+            { id: 'ffcc_shortline', name: 'Ferrocarril Shortline', group: 'Ferrocarril', color: 'negro', price: 200, mortgage: 100, houseCost: 0, rent: [25, 50, 100, 200] },
+            // Compañías (Servicios Públicos)
+            { id: 'compania_agua', name: 'Agua Potable', group: 'Compañía', color: 'gris', price: 150, mortgage: 75, houseCost: 0, rent: [4, 10] }, // [1 comp, 2 comp]
+            { id: 'compania_electricidad', name: 'Electricidad', group: 'Compañía', color: 'gris', price: 150, mortgage: 75, houseCost: 0, rent: [4, 10] }, // [1 comp, 2 comp]
+        ];
+
+        /**
+         * Inicializa una nueva propiedad para el inventario del jugador.
+         */
+        const createPlayerProperty = (masterProp) => ({
+            id: masterProp.id,
+            name: masterProp.name,
+            group: masterProp.group,
+            color: masterProp.color,
+            price: masterProp.price,
+            mortgage: masterProp.mortgage,
+            houseCost: masterProp.houseCost,
+            // Alquileres son solo para referencia en el maestro
+            rent: masterProp.rent, 
+            housesBuilt: 0, // 5 = Hotel
+            isMortgaged: false
+        });
+
+        // ===============================================
+        // LÓGICA CORE Y ALMACENAMIENTO LOCAL
+        // ===============================================
+
+        /**
+         * Formatea un número como moneda.
+         */
+        const formatCurrency = (amount) => `$${amount.toLocaleString('es-VE')}`;
+        
+        /**
+         * Muestra mensajes de estado y errores en la interfaz.
+         */
+        const showMessage = (message, isError = false) => {
+            const container = document.getElementById('message-container');
+            const messageId = `msg-${Date.now()}`; 
+            container.innerHTML = `<div id="${messageId}" class="p-3 mb-4 rounded-lg text-sm font-medium ${isError ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'}">${message}</div>`;
+            setTimeout(() => {
+                const msgEl = document.getElementById(messageId);
+                if (msgEl) msgEl.remove();
+            }, 5000); 
+        };
+
+        /**
+         * Carga el estado del juego desde localStorage.
+         */
+        const loadState = () => {
+            const storedState = localStorage.getItem(STORAGE_KEY);
+            if (storedState) {
+                try {
+                    const loadedState = JSON.parse(storedState);
+                    // Asegurar que el estado cargado no esté vacío y tenga una estructura mínima
+                    if (loadedState.name && loadedState.balance !== undefined) {
+                        // Mapear propiedades para asegurar que tengan el dato 'rent' de la data maestra
+                        loadedState.properties = loadedState.properties.map(p => {
+                            const master = PROPERTIES_DATA.find(m => m.id === p.id);
+                            // Asegurar que las propiedades tengan rent, houseCost, etc. si se cargan de una versión anterior
+                            return { 
+                                ...p, 
+                                rent: master ? master.rent : p.rent,
+                                houseCost: master ? master.houseCost : p.houseCost,
+                            };
+                        });
+                        window.playerState = loadedState;
+                        return true;
+                    }
+                } catch (e) {
+                    console.error("Error al parsear el estado guardado:", e);
+                    localStorage.removeItem(STORAGE_KEY);
+                }
+            }
+            return false;
+        };
+
+        /**
+         * Guarda el estado actual del juego en localStorage y actualiza la UI.
+         */
+        const saveState = () => {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(window.playerState));
+                renderMainApp();
+            } catch (error) {
+                console.error("Error al guardar el estado del juego:", error);
+                showMessage("ERROR: No se pudo guardar el estado en el almacenamiento local.", true);
+            }
+        };
+
+        /**
+         * Inicia el juego tras el input del usuario.
+         */
+        window.startNewGame = (event) => {
+            event.preventDefault();
+            const playerName = document.getElementById('player-name').value.trim();
+            const initialAmount = parseInt(document.getElementById('initial-cash').value);
+
+            if (!playerName) {
+                 showMessage("Debe ingresar un nombre para el jugador.", true);
+                 return;
+            }
+
+            window.playerState.name = playerName;
+            window.playerState.balance = initialAmount;
+            window.playerState.properties = []; // Limpiar propiedades por si había algo
+
+            saveState();
+            document.getElementById('setup-screen').classList.add('hidden');
+            document.getElementById('main-app').classList.remove('hidden');
+        };
+
+        /**
+         * Maneja todas las transacciones monetarias del jugador.
+         * @param {number} amount - Positivo si PAGA (sale de su bolsillo), Negativo si RECIBE (entra a su bolsillo).
+         * @param {string} reason - Descripción de la transacción.
+         */
+        window.processTransaction = (amount, reason) => {
+            const absAmount = Math.abs(amount);
+            const isPayment = amount > 0; // Si es positivo, el jugador paga.
+
+            if (isPayment && window.playerState.balance < absAmount) {
+                showMessage(`⚠️ Saldo Insuficiente. Saldo: ${formatCurrency(window.playerState.balance)}. Paga: ${formatCurrency(absAmount)}.`, true);
+                return false;
+            }
+
+            // Actualizar saldo
+            window.playerState.balance -= amount;
+
+            const message = `${window.playerState.name} ${isPayment ? 'PAGÓ' : 'RECIBIÓ'} ${formatCurrency(absAmount)} por ${reason}`;
+            saveState();
+            showMessage(`✅ Transacción Exitosa: ${message}`);
+            return true;
+        };
+        
+        // ===============================================
+        // LÓGICA DE PROPIEDADES E INVENTARIO
+        // ===============================================
+
+        /**
+         * Agrega o remueve propiedades del inventario.
+         * @param {string} propId - ID de la propiedad.
+         * @param {string} action - 'buy', 'sell', 'mortgage', 'unmortgage'
+         */
+        window.handlePropertyAction = (propId, action) => {
+            const masterProp = PROPERTIES_DATA.find(p => p.id === propId);
+            let playerPropIndex = window.playerState.properties.findIndex(p => p.id === propId);
+            let playerProp = window.playerState.properties[playerPropIndex];
+            
+            if (!masterProp) return showMessage("Error: Propiedad maestra no encontrada.", true);
+
+            let amount = 0;
+            let reason = "";
+
+            // --- 1. COMPRA ---
+            if (action === 'buy') {
+                if (playerPropIndex !== -1) { return showMessage("Error: ¡Ya posees esta propiedad!", true); }
+                amount = masterProp.price;
+                reason = `Compra de ${masterProp.name}`;
+                
+                // Si la transacción (pago) es exitosa
+                if (processTransaction(amount, reason)) { 
+                    // Agregar la propiedad al inventario del jugador
+                    window.playerState.properties.push(createPlayerProperty(masterProp));
+                    // saveState() ya fue llamada por processTransaction()
+                } else { return; } // Si falla (saldo insuficiente), simplemente retorna.
+            } 
+            
+            // Las acciones siguientes requieren que el jugador posea la propiedad
+            if (action !== 'buy' && playerPropIndex === -1) { return showMessage("Error: El jugador no posee esta propiedad para realizar esta acción.", true); }
+
+            // --- 2. VENTA (A Banca/Otro Jugador, recibe la mitad del precio) ---
+            if (action === 'sell') {
+                if (playerProp.housesBuilt > 0) { return showMessage("Error: Debe vender todas las construcciones antes de vender la propiedad.", true); }
+                amount = -Math.ceil(masterProp.price / 2); // Negativo = RECIBE dinero
+                reason = `Venta de ${masterProp.name}`;
+
+                if (processTransaction(amount, reason)) {
+                    // Remover la propiedad del inventario
+                    window.playerState.properties.splice(playerPropIndex, 1);
+                } else { return; }
+            }
+
+            // --- 3. HIPOTECA (Recibe la hipoteca) ---
+            if (action === 'mortgage') {
+                if (playerProp.housesBuilt > 0) { return showMessage("Error: Debe vender las construcciones antes de hipotecar.", true); }
+                if (playerProp.isMortgaged) { return showMessage("Error: Propiedad ya hipotecada.", true); }
+                amount = -masterProp.mortgage; // Negativo = RECIBE dinero
+                reason = `Hipoteca de ${masterProp.name}`;
+
+                if (processTransaction(amount, reason)) {
+                    playerProp.isMortgaged = true;
+                } else { return; }
+            }
+            
+            // --- 4. DESHIPOTECA (Paga hipoteca + 10%) ---
+            if (action === 'unmortgage') {
+                if (!playerProp.isMortgaged) { return showMessage("Error: Propiedad no hipotecada.", true); }
+                amount = Math.ceil(masterProp.mortgage * 1.1); // Positivo = PAGA dinero (Hipoteca + 10% de interés)
+                reason = `Deshipotecar ${masterProp.name}`;
+
+                if (processTransaction(amount, reason)) {
+                    playerProp.isMortgaged = false;
+                } else { return; }
+            }
+            
+            saveState(); // Guardar después de la manipulación del inventario (excepto buy/sell, que ya lo hace processTransaction)
+        };
+
+        /**
+         * Agrega o remueve construcciones.
+         * CORRECCIÓN: Lógica para buy_hotel y sell_hotel ajustada.
+         */
+        window.handleConstructionAction = (propId, action) => {
+            let playerPropIndex = window.playerState.properties.findIndex(p => p.id === propId);
+            let playerProp = window.playerState.properties[playerPropIndex];
+            
+            if (!playerProp || playerProp.isMortgaged) { return showMessage("Error: No se puede construir/vender en propiedades hipotecadas.", true); }
+            if (playerProp.houseCost === 0) { return showMessage("Error: Esta propiedad no es construible.", true); }
+
+            // Validación de casas/hotel. Asumimos que la regla de "construcción uniforme" debe ser manejada manualmente por el jugador.
+
+            let amount = 0;
+            let reason = "";
+            const halfHouseCost = Math.ceil(playerProp.houseCost / 2); // Mitad del costo de la casa
+
+            if (action === 'buy_house') {
+                if (playerProp.housesBuilt >= 4) { return showMessage("Error: Máximo 4 casas. Considere comprar un hotel.", true); }
+                amount = playerProp.houseCost;
+                reason = `Construcción de Casa en ${playerProp.name}`;
+                if (processTransaction(amount, reason)) { playerProp.housesBuilt += 1; } else { return; }
+            } 
+            else if (action === 'buy_hotel') {
+                // CORRECCIÓN: Asegurar que la transacción ocurre y luego actualizar el estado
+                if (playerProp.housesBuilt !== 4) { return showMessage("Error: Se necesitan exactamente 4 casas para comprar un Hotel.", true); }
+                amount = playerProp.houseCost; // El costo del hotel es el mismo que una casa
+                reason = `Construcción de Hotel en ${playerProp.name}`;
+                
+                if (processTransaction(amount, reason)) { 
+                    playerProp.housesBuilt = 5; // 5 representa 1 Hotel (CORREGIDO)
+                } else { return; } // Si falla el pago, retorna
+            }
+            else if (action === 'sell_house') {
+                if (playerProp.housesBuilt <= 0 || playerProp.housesBuilt === 5) { return showMessage("Error: No hay casas para vender.", true); }
+                amount = -halfHouseCost; // Negativo = RECIBE (mitad del costo)
+                reason = `Venta de Casa en ${playerProp.name}`;
+                if (processTransaction(amount, reason)) { playerProp.housesBuilt -= 1; } else { return; }
+            }
+            else if (action === 'sell_hotel') {
+                 // CORRECCIÓN: Vender hotel, recibir 4 casas de vuelta y la mitad del precio del hotel (asumiremos que se vende como 4 casas).
+                if (playerProp.housesBuilt !== 5) { return showMessage("Error: No hay hotel para vender.", true); }
+                amount = -halfHouseCost * 4; // Negativo = RECIBE (4 casas * mitad del costo de la casa)
+                reason = `Venta de Hotel en ${playerProp.name}`;
+                
+                if (processTransaction(amount, reason)) { 
+                    playerProp.housesBuilt = 4; // Volver a 4 casas (CORREGIDO)
+                } else { return; }
+            }
+
+            saveState();
+        };
+
+        /**
+         * Obtiene el alquiler actual de una propiedad, incluyendo reglas especiales.
+         * @param {object} playerProp - Objeto de la propiedad del jugador.
+         * @param {number} diceRoll - Tirada de dados (solo necesaria para compañías/ferrocarriles).
+         * @returns {number|null} El monto del alquiler o null si no se puede determinar.
+         */
+        const getPropertyRent = (playerProp, diceRoll = 0) => {
+            if (playerProp.isMortgaged) return 0;
+            if (!playerProp.rent) return 0; // Si no hay datos de alquiler por algún error.
+
+            const ownedInGroup = window.playerState.properties.filter(p => 
+                p.group === playerProp.group && !p.isMortgaged
+            ).length;
+
+            if (playerProp.group === 'Compañía') {
+                // Alquiler Compañía: X * Tirada
+                const multiplier = playerProp.rent[ownedInGroup - 1]; // 4x o 10x (índice 0 o 1)
+                return diceRoll * multiplier;
+            } 
+            else if (playerProp.group === 'Ferrocarril') {
+                // Alquiler Ferrocarril: Depende del número poseído (25, 50, 100, 200)
+                return playerProp.rent[ownedInGroup - 1]; // índice 0, 1, 2, 3
+            } 
+            else {
+                // Alquiler Propiedad Normal: Depende de las casas/hotel
+                const rentIndex = playerProp.housesBuilt; // 0 casas (índice 0) a Hotel (índice 5)
+                const masterGroupSize = PROPERTIES_DATA.filter(p => p.group === playerProp.group).length;
+                
+                const fullSet = ownedInGroup === masterGroupSize;
+                
+                // Si la propiedad es de color, no tiene construcciones (rentIndex=0)
+                if (rentIndex === 0) {
+                    // El alquiler base (índice 0) se duplica si tienes el grupo completo y no hay casas.
+                    if (fullSet) {
+                         return playerProp.rent[0] * 2;
+                    }
+                    return playerProp.rent[0]; // Alquiler base si no tiene casas ni set completo
+                }
+                
+                // Si tienes casas/hotel, usas el alquiler exacto para el nivel de construcción (índice 1-5)
+                // Esto aplica para rentIndex 1, 2, 3, 4 (casas) y 5 (hotel)
+                return playerProp.rent[rentIndex];
+            }
+        };
+
+        // --- Lógica para Cobrar Alquiler de Compañías ---
+        window.calculateUtilityRent = () => {
+            const rollInput = document.getElementById('dice-roll');
+            const diceRoll = parseInt(rollInput.value);
+
+            // Contar cuántas compañías (no hipotecadas) posee el jugador
+            const ownedUtilities = window.playerState.properties.filter(p => p.group === 'Compañía' && !p.isMortgaged).length;
+            
+            if (ownedUtilities === 0) {
+                showMessage("No tienes compañías (Agua/Electricidad) para cobrar alquiler.", true);
+                return;
+            }
+            if (isNaN(diceRoll) || diceRoll < 2 || diceRoll > 12) {
+                showMessage("Por favor, ingrese un número de dados válido (2-12).", true);
+                return;
+            }
+
+            const multiplier = PROPERTIES_DATA.find(p => p.id === 'compania_agua').rent[ownedUtilities - 1];
+            const totalRent = diceRoll * multiplier; // La regla es 4x/10x * la tirada.
+            
+            const reason = `Cobro de Alquiler de Compañía (${ownedUtilities} poseída(s), x${multiplier}) por tirada de ${diceRoll}.`;
+
+            // Negativo porque el jugador RECIBE dinero
+            processTransaction(-totalRent, reason);
+
+            // Limpiar el input después de la transacción
+            rollInput.value = '';
+        };
+
+        // --- Lógica para Cobrar Alquiler Rápido ---
+        window.quickCollectRent = () => {
+            const selectElement = document.getElementById('rent-property-select');
+            const propId = selectElement.value;
+            const rentAmount = parseInt(document.getElementById('rent-amount-display').dataset.amount);
+
+            if (!propId || rentAmount <= 0) {
+                showMessage("Seleccione una propiedad con un valor de alquiler válido para cobrar.", true);
+                return;
+            }
+            
+            const playerProp = window.playerState.properties.find(p => p.id === propId);
+            const status = playerProp.housesBuilt === 5 ? 'Hotel' : (playerProp.housesBuilt > 0 ? `${playerProp.housesBuilt} Casas` : 'Terreno');
+            
+            const reason = `Alquiler de ${playerProp.name} (${status})`;
+
+            // Negativo porque el jugador RECIBE dinero
+            processTransaction(-rentAmount, reason);
+            
+            // Reajustar el selector después de cobrar
+            // Volvemos a popular el selector, lo que lo limpiará y reestablecerá el mensaje de monto.
+            populateRentQuickSelect();
+        };
+
+        /**
+         * Actualiza el texto de estado en la sección de Cálculo de Alquiler de Compañías.
+         */
+        const updateUtilityStatus = () => {
+            const statusElement = document.getElementById('utility-status');
+            if (!statusElement) return;
+
+            // Contar cuántas compañías (no hipotecadas) posee el jugador
+            const ownedUtilities = window.playerState.properties.filter(p => p.group === 'Compañía' && !p.isMortgaged).length;
+            
+            let statusText = '';
+            if (ownedUtilities === 0) {
+                statusText = 'No posee compañías. Multiplicador: 0x.';
+            } else if (ownedUtilities === 1) {
+                // Multiplicador 4x la tirada de dados
+                statusText = 'Posee 1 Compañía. Alquiler: 4x la tirada de dados.';
+            } else if (ownedUtilities === 2) {
+                // Multiplicador 10x la tirada de dados
+                statusText = '¡Posee 2 Compañías! Alquiler: 10x la tirada de dados.';
+            }
+
+            statusElement.textContent = statusText;
+        };
+
+        /**
+         * CORRECCIÓN: Esta función solo se encarga de rellenar el selector de alquiler
+         * Se llama al renderizar la app o al hacer una transacción de propiedad.
+         */
+        const populateRentQuickSelect = () => {
+            const selectElement = document.getElementById('rent-property-select');
+            // Guardamos la selección actual antes de borrar.
+            const currentlySelectedId = selectElement.value;
+            
+            // 1. Limpiar y rellenar el selector
+            selectElement.innerHTML = '<option value="">-- Selecciona Propiedad --</option>';
+            
+            // Filtramos solo propiedades con alquiler fijo o por tren/servicio (excluyendo Compañías, que tienen su propia sección)
+            const rentableProps = window.playerState.properties.filter(p => 
+                p.group !== 'Compañía' && !p.isMortgaged
+            ).sort((a, b) => (a.name > b.name) ? 1 : -1);
+
+            rentableProps.forEach(p => {
+                const rent = getPropertyRent(p);
+                // El estado es 5 para Hotel, 1-4 para Casas, 0 para terreno.
+                const status = p.housesBuilt === 5 ? 'Hotel' : (p.housesBuilt > 0 ? `${p.housesBuilt} Casas` : p.group === 'Ferrocarril' ? 'Tren' : 'Terreno');
+                const option = document.createElement('option');
+                option.value = p.id;
+                option.textContent = `${p.name} (${status}) - ${formatCurrency(rent)}`;
+                
+                // Si la propiedad estaba seleccionada previamente, la volvemos a seleccionar.
+                if (p.id === currentlySelectedId) {
+                    option.selected = true;
+                }
+                
+                selectElement.appendChild(option);
+            });
+            
+            // 2. Actualizamos el monto mostrado en base a la (posible) selección restaurada.
+            updateRentDisplayFromSelection();
+        };
+        
+        /**
+         * CORRECCIÓN: Esta función solo se encarga de mostrar el monto de alquiler 
+         * para la propiedad actualmente seleccionada. Se llama en el evento 'onchange'.
+         */
+        window.updateRentDisplayFromSelection = () => {
+            const selectElement = document.getElementById('rent-property-select');
+            const rentDisplayElement = document.getElementById('rent-amount-display');
+
+            const selectedPropId = selectElement.value;
+            
+            if (selectedPropId) {
+                const selectedProp = window.playerState.properties.find(p => p.id === selectedPropId);
+                
+                if (selectedProp && !selectedProp.isMortgaged) {
+                    const rent = getPropertyRent(selectedProp);
+                    rentDisplayElement.textContent = formatCurrency(rent);
+                    rentDisplayElement.dataset.amount = rent;
+                    return;
+                }
+            } 
+            
+            // Caso por defecto o si la propiedad seleccionada está hipotecada
+            rentDisplayElement.textContent = 'Selecciona para ver el monto';
+            rentDisplayElement.dataset.amount = 0;
+        };
+
+
+        // ===============================================
+        // FUNCIONES DE RENDERIZACIÓN DE UI
+        // ===============================================
+
+        /**
+         * Renderiza la vista principal de la aplicación.
+         */
+        const renderMainApp = () => {
+            // 1. Renderizar Saldo del Jugador
+            document.getElementById('player-name-display').textContent = window.playerState.name;
+            const balanceElement = document.getElementById('player-balance');
+            balanceElement.textContent = formatCurrency(window.playerState.balance);
+            balanceElement.className = `text-4xl lg:text-5xl font-extrabold ${window.playerState.balance < 0 ? 'text-red-600' : 'text-green-600'}`;
+            
+            // 2. Renderizar Propiedades Poseídas
+            const ownedContainer = document.getElementById('owned-properties-container');
+            let ownedHTML = window.playerState.properties.map(p => {
+                const isBuildable = p.houseCost > 0 && p.group !== 'Ferrocarril' && p.group !== 'Compañía';
+                const status = p.housesBuilt === 5 ? 'Hotel' : (p.housesBuilt > 0 ? `${p.housesBuilt} Casas` : (p.isMortgaged ? 'HIPOTECADA' : ''));
+                const statusColor = p.isMortgaged ? 'bg-red-200 text-red-800' : (p.housesBuilt > 0 ? 'bg-green-200 text-green-800' : 'bg-gray-200 text-gray-700');
+                
+                // Botones de Construcción/Venta de Casas/Hotel
+                let constructionButtons = '';
+                if (isBuildable) {
+                    // Costo de la casa
+                    const houseCost = p.houseCost;
+                    const halfHouseCost = Math.ceil(houseCost / 2);
+
+                    // Lógica para mostrar los botones correctos
+                    const showBuyHouse = p.housesBuilt < 4;
+                    const showBuyHotel = p.housesBuilt === 4;
+                    const showSellHouse = p.housesBuilt > 0 && p.housesBuilt < 5;
+                    const showSellHotel = p.housesBuilt === 5;
+                    
+                    const buyHouseBtn = showBuyHouse ? `<button onclick="handleConstructionAction('${p.id}', 'buy_house')" class="w-full py-1 bg-blue-500 text-white rounded-md hover:bg-blue-600 transition">Casa (${formatCurrency(houseCost)})</button>` : '';
+                    const buyHotelBtn = showBuyHotel ? `<button onclick="handleConstructionAction('${p.id}', 'buy_hotel')" class="w-full py-1 bg-purple-500 text-white rounded-md hover:bg-purple-600 transition">Hotel (${formatCurrency(houseCost)})</button>` : '';
+                    const sellHouseBtn = showSellHouse ? `<button onclick="handleConstructionAction('${p.id}', 'sell_house')" class="w-full py-1 bg-gray-500 text-white rounded-md hover:bg-gray-600 transition">Vender Casa (${formatCurrency(halfHouseCost)})</button>` : '';
+                    // Vender hotel recupera 4 veces la mitad del costo de la casa
+                    const sellHotelBtn = showSellHotel ? `<button onclick="handleConstructionAction('${p.id}', 'sell_hotel')" class="w-full py-1 bg-gray-500 text-white rounded-md hover:bg-gray-600 transition">Vender Hotel (${formatCurrency(halfHouseCost * 4)})</button>` : '';
+
+                    constructionButtons = `
+                        <div class="mt-2 pt-2 border-t border-gray-100 grid grid-cols-2 gap-2 text-xs">
+                            ${buyHouseBtn} ${buyHotelBtn} ${sellHouseBtn} ${sellHotelBtn}
+                        </div>
+                    `;
+                }
+
+                // Botones de Hipoteca/Venta
+                const mortgageAction = p.isMortgaged ? 'unmortgage' : 'mortgage';
+                const mortgageText = p.isMortgaged ? 'Deshipotecar' : 'Hipotecar';
+                const mortgageCost = p.isMortgaged ? formatCurrency(Math.ceil(p.mortgage * 1.1)) : formatCurrency(p.mortgage);
+                const mortgageColor = p.isMortgaged ? 'bg-yellow-500 hover:bg-yellow-600' : 'bg-red-500 hover:bg-red-600';
+                
+                const sellDisabled = isBuildable && p.housesBuilt > 0; // No se puede vender si hay construcciones
+
+                return `
+                    <div class="bg-white p-4 rounded-xl card-shadow border ${p.isMortgaged ? 'border-red-500' : 'border-gray-200'}">
+                        <div class="flex items-center mb-2">
+                            <div class="w-2 h-6 mr-3 rounded-full ${'color-' + p.color}"></div>
+                            <h4 class="text-lg font-semibold flex-grow">${p.name}</h4>
+                            <span class="text-xs font-bold px-2 py-1 rounded-full ${statusColor}">${status}</span>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2 text-sm">
+                            <button onclick="handlePropertyAction('${p.id}', '${mortgageAction}')" class="py-2 px-3 rounded-lg text-white ${mortgageColor} transition duration-150" ${isBuildable && p.housesBuilt > 0 && !p.isMortgaged ? 'disabled' : ''}>
+                                ${mortgageText} (${mortgageCost})
+                            </button>
+                            <button onclick="handlePropertyAction('${p.id}', 'sell')" class="py-2 px-3 rounded-lg text-white bg-gray-400 hover:bg-gray-500 transition duration-150 disabled:opacity-50" ${sellDisabled ? 'disabled' : ''}>
+                                Vender (${formatCurrency(Math.ceil(p.price / 2))})
+                            </button>
+                        </div>
+                        ${constructionButtons}
+                    </div>
+                `;
+            }).join('') || '<p class="text-center text-gray-500 py-4">Aún no posees propiedades. Utiliza la sección de Compra.</p>';
+            ownedContainer.innerHTML = ownedHTML;
+
+            // 3. Renderizar Propiedades Disponibles para Compra
+            const availableContainer = document.getElementById('available-properties-container');
+            // Filtrar propiedades: solo mostrar las que el jugador NO posee.
+            const ownedIds = window.playerState.properties.map(p => p.id);
+            const availableProps = PROPERTIES_DATA.filter(p => !ownedIds.includes(p.id));
+
+            let availableHTML = availableProps.map(p => `
+                <div class="flex items-center justify-between p-3 bg-white rounded-lg border border-gray-200 hover:bg-gray-50 transition">
+                    <div class="flex items-center">
+                        <div class="w-2 h-6 mr-3 rounded-full ${'color-' + p.color}"></div>
+                        <span class="font-medium text-sm">${p.name} (${p.group})</span>
+                    </div>
+                    <button onclick="handlePropertyAction('${p.id}', 'buy')" class="py-1 px-3 bg-green-500 text-white text-xs rounded-full hover:bg-green-600 transition">
+                        Comprar (${formatCurrency(p.price)})
+                    </button>
+                </div>
+            `).join('') || '<p class="text-center text-gray-500 py-4">¡Has comprado todas las propiedades! ¡Felicidades!</p>';
+            availableContainer.innerHTML = availableHTML;
+            
+            // 4. Actualizar el estado de las utilidades y el selector de alquiler
+            updateUtilityStatus();
+            populateRentQuickSelect(); // Llamada para rellenar la lista de opciones
+        };
+        
+        // ===============================================
+        // INICIALIZACIÓN
+        // ===============================================
+
+        window.onload = () => {
+            const gameLoaded = loadState();
+            
+            if (gameLoaded && window.playerState.name) {
+                // Si hay una partida guardada, mostrar la app principal
+                document.getElementById('setup-screen').classList.add('hidden');
+                document.getElementById('main-app').classList.remove('hidden');
+                renderMainApp();
+            } else {
+                // Si no hay datos, mostrar pantalla de inicio
+                document.getElementById('setup-screen').classList.remove('hidden');
+                document.getElementById('main-app').classList.add('hidden');
+            }
+        };
+
+        /**
+         * Reinicia la aplicación (debe ser usado con precaución).
+         */
+        window.resetGame = () => {
+            // Utilizamos un modal simple de confirmación
+             const confirmReset = document.createElement('div');
+             confirmReset.innerHTML = `
+                <div class="fixed inset-0 bg-gray-900 bg-opacity-75 flex items-center justify-center z-50">
+                    <div class="bg-white p-8 rounded-xl shadow-2xl max-w-sm mx-4">
+                        <h3 class="text-xl font-bold mb-4 text-red-600">Confirmación de Reinicio</h3>
+                        <p class="mb-6 text-gray-700">¿Estás seguro de que quieres reiniciar la aplicación? Se perderán todos tus datos guardados (saldo, propiedades, etc.). Esta acción es irreversible.</p>
+                        <div class="flex justify-end space-x-3">
+                            <button onclick="document.body.removeChild(this.closest('.fixed'))" class="py-2 px-4 bg-gray-300 rounded-lg hover:bg-gray-400">Cancelar</button>
+                            <button onclick="performReset()" class="py-2 px-4 bg-red-600 text-white rounded-lg hover:bg-red-700">Reiniciar Ahora</button>
+                        </div>
+                    </div>
+                </div>
+             `;
+             document.body.appendChild(confirmReset);
+        };
+
+        window.performReset = () => {
+            localStorage.removeItem(STORAGE_KEY);
+            window.location.reload();
+        };
+    </script>
+</head>
+
+<body class="bg-gray-50 flex flex-col min-h-screen">
+    <header class="bg-player-primary shadow-xl p-4 sticky top-0 z-10">
+        <div class="max-w-7xl mx-auto flex justify-between items-center">
+            <h1 class="text-xl lg:text-2xl font-extrabold text-white">💰 Mi Banca Personal Monopoly</h1>
+            <button onclick="resetGame()" class="bg-red-500 hover:bg-red-700 text-white font-semibold py-1 px-3 rounded-md text-sm transition shadow-md">
+                Reiniciar App
+            </button>
+        </div>
+    </header>
+
+    <!-- Contenedor Principal de Mensajes -->
+    <div id="message-container" class="max-w-7xl mx-auto w-full px-4 mt-4"></div>
+
+    <!-- PANTALLA DE INICIO DE JUEGO -->
+    <div id="setup-screen" class="flex-grow flex items-center justify-center p-4">
+        <div class="bg-white p-6 md:p-8 rounded-xl shadow-2xl w-full max-w-md">
+            <h2 class="text-3xl font-bold mb-6 text-player-primary text-center">Configuración del Jugador</h2>
+            <form onsubmit="startNewGame(event)">
+                <div class="mb-4">
+                    <label for="player-name" class="block text-sm font-medium text-gray-700 mb-1">Tu Nombre</label>
+                    <input type="text" id="player-name" value="Jugador A" required 
+                           class="w-full p-3 border-2 border-player-secondary rounded-lg focus:ring-player-primary focus:border-player-primary transition">
+                </div>
+                <div class="mb-6">
+                    <label for="initial-cash" class="block text-sm font-medium text-gray-700 mb-1">Dinero Inicial ($)</label>
+                    <input type="number" id="initial-cash" value="1500" min="1" required 
+                           class="w-full p-3 border-2 border-player-secondary rounded-lg focus:ring-player-primary focus:border-player-primary transition">
+                    <p class="text-xs text-gray-500 mt-1">Suelen ser $1,500 o $750.</p>
+                </div>
+                <button type="submit" class="w-full py-3 bg-green-600 text-white text-lg font-semibold rounded-lg shadow-md hover:bg-green-700 transition duration-200">
+                    Guardar y Empezar
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- APLICACIÓN PRINCIPAL (Dashboard) -->
+    <div id="main-app" class="flex-grow max-w-7xl mx-auto w-full p-4 hidden">
+
+        <!-- RESUMEN DE SALDO -->
+        <section class="bg-white p-6 rounded-xl shadow-2xl mb-6 border-b-4 border-player-primary">
+            <h2 class="text-xl font-bold text-gray-600 mb-2">Hola, <span id="player-name-display" class="text-player-primary"></span></h2>
+            <p class="text-sm font-medium text-gray-500">Saldo Actual Neto:</p>
+            <span id="player-balance" class="text-4xl lg:text-5xl font-extrabold text-green-600">Cargando...</span>
+        </section>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+
+            <!-- Columna Izquierda: Transacciones Manuales y Utilidades -->
+            <div class="lg:col-span-1 space-y-6">
+                
+                <!-- COBRO DE ALQUILER RÁPIDO (NUEVO) -->
+                <section class="bg-white p-6 rounded-xl shadow-lg border-t-4 border-player-primary">
+                    <h3 class="text-2xl font-bold mb-4 text-player-primary">Registro Rápido de Alquiler</h3>
+                    <p class="text-sm text-gray-600 mb-3">Selecciona la propiedad construida para cobrar el alquiler.</p>
+                    <form onsubmit="event.preventDefault(); quickCollectRent()">
+                        <div class="mb-4">
+                            <label for="rent-property-select" class="block text-sm font-medium text-gray-700 mb-1">Propiedad a Cobrar</label>
+                            <select id="rent-property-select" 
+                                    onchange="updateRentDisplayFromSelection()"
+                                    class="w-full p-3 border border-gray-300 rounded-lg bg-white">
+                                <option value="">-- Selecciona Propiedad --</option>
+                            </select>
+                        </div>
+                        <div class="mb-4 p-4 bg-yellow-100 text-yellow-800 rounded-lg text-center">
+                            <p class="text-sm">Monto a Recibir:</p>
+                            <span id="rent-amount-display" data-amount="0" class="text-2xl font-bold">Selecciona para ver el monto</span>
+                        </div>
+                        <button type="submit" class="w-full py-3 bg-player-primary text-white text-lg font-semibold rounded-lg shadow-md hover:bg-indigo-600 transition duration-200">
+                            COBRAR Y RECIBIR DINERO
+                        </button>
+                    </form>
+                </section>
+                <!-- FIN COBRO DE ALQUILER RÁPIDO -->
+
+                <!-- CÁLCULO DE ALQUILER DE COMPAÑÍAS -->
+                <section class="bg-white p-6 rounded-xl shadow-lg border-t-4 border-player-secondary">
+                    <h3 class="text-2xl font-bold mb-4 text-player-primary">Alquiler de Compañías (x4 / x10)</h3>
+                    <form onsubmit="event.preventDefault(); calculateUtilityRent()">
+                        <div class="mb-4">
+                            <label for="dice-roll" class="block text-sm font-medium text-gray-700 mb-1">Resultado de la Tirada de Dados (2-12)</label>
+                            <input type="number" id="dice-roll" min="2" max="12" required placeholder="Ej: 7" 
+                                   class="w-full p-3 border border-gray-300 rounded-lg">
+                        </div>
+                        <div class="mb-4 p-3 bg-blue-100 text-blue-800 rounded-lg">
+                            <p id="utility-status" class="font-semibold text-sm">Cargando estado de compañías...</p>
+                        </div>
+                        <button type="submit" class="w-full py-3 bg-player-secondary text-white text-lg font-semibold rounded-lg shadow-md hover:bg-player-primary transition duration-200">
+                            COBRAR ALQUILER
+                        </button>
+                    </form>
+                </section>
+                <!-- FIN CÁLCULO DE ALQUILER DE COMPAÑÍAS -->
+                
+                <section class="bg-white p-6 rounded-xl shadow-lg border-t-4 border-green-500">
+                    <h3 class="text-2xl font-bold mb-4 text-green-600">Transacción: Recibir Dinero</h3>
+                    <form onsubmit="event.preventDefault(); processTransaction(parseFloat(document.getElementById('receive-amount').value) * -1, document.getElementById('receive-reason').value)">
+                        <div class="mb-4">
+                            <label for="receive-amount" class="block text-sm font-medium text-gray-700 mb-1">Monto a Recibir ($)</label>
+                            <input type="number" id="receive-amount" step="1" required placeholder="Ej: 200 (Salida) o 50 (Alquiler)" 
+                                   class="w-full p-3 border border-gray-300 rounded-lg">
+                        </div>
+                        <div class="mb-4">
+                            <label for="receive-reason" class="block text-sm font-medium text-gray-700 mb-1">Razón (Ej: Salida, Venta)</label>
+                            <input type="text" id="receive-reason" placeholder="Cobro de Salario, Venta de Propiedad" value="Cobro Manual"
+                                   class="w-full p-3 border border-gray-300 rounded-lg">
+                        </div>
+                        <button type="submit" class="w-full py-3 bg-green-500 text-white text-lg font-semibold rounded-lg shadow-md hover:bg-green-600 transition duration-200">
+                            REGISTRAR COBRO
+                        </button>
+                    </form>
+                </section>
+                
+                <section class="bg-white p-6 rounded-xl shadow-lg border-t-4 border-red-500">
+                    <h3 class="text-2xl font-bold mb-4 text-red-600">Transacción: Pagar Dinero</h3>
+                    <form onsubmit="event.preventDefault(); processTransaction(parseFloat(document.getElementById('pay-amount').value), document.getElementById('pay-reason').value)">
+                        <div class="mb-4">
+                            <label for="pay-amount" class="block text-sm font-medium text-gray-700 mb-1">Monto a Pagar ($)</label>
+                            <input type="number" id="pay-amount" step="1" required placeholder="Ej: 100 (Alquiler) o 200 (Impuesto)" 
+                                   class="w-full p-3 border border-gray-300 rounded-lg">
+                        </div>
+                        <div class="mb-4">
+                            <label for="pay-reason" class="block text-sm font-medium text-gray-700 mb-1">Razón (Ej: Alquiler a X, Impuesto de Lujo)</label>
+                            <input type="text" id="pay-reason" placeholder="Pago de Alquiler, Impuesto" value="Pago Manual"
+                                   class="w-full p-3 border border-gray-300 rounded-lg">
+                        </div>
+                        <button type="submit" class="w-full py-3 bg-red-500 text-white text-lg font-semibold rounded-lg shadow-md hover:bg-red-600 transition duration-200">
+                            REGISTRAR PAGO
+                        </button>
+                    </form>
+                </section>
+
+
+            </div>
+
+            <!-- Columna Derecha: Gestión de Propiedades -->
+            <div class="lg:col-span-2 space-y-6">
+
+                <!-- Propiedades Poseídas -->
+                <section class="bg-white p-6 rounded-xl shadow-lg border-t-4 border-player-primary">
+                    <h3 class="text-2xl font-bold mb-4 text-player-primary">Mis Propiedades (Inventario y Construcción)</h3>
+                    <div id="owned-properties-container" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <!-- Propiedades del jugador se renderizarán aquí -->
+                    </div>
+                </section>
+
+                <!-- Propiedades Disponibles para Compra -->
+                 <section class="bg-white p-6 rounded-xl shadow-lg border-t-4 border-player-secondary">
+                    <h3 class="text-2xl font-bold mb-4 text-player-primary">Compra de Propiedades (Añadir a Inventario)</h3>
+                    <div id="available-properties-container" class="space-y-3">
+                        <!-- Propiedades disponibles se renderizarán aquí -->
+                    </div>
+                </section>
+
+            </div>
+        </div>
+    </div>
+</body>
+</html>
